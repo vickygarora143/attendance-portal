@@ -162,6 +162,24 @@ def confirm(uid):
                 att.code, att.in_time, att.out_time, att.total_hrs = code_new, iv, ov, tv
                 att.source = "device"
             written += 1
+    # Auto-close pending requests whose day the device data has already fixed.
+    # A late (L) day needs no regularization: the late is already counted in the
+    # payable-days logic (waiver + 1/6 deduction).
+    auto = 0
+    pend = RegRequest.query.join(Employee).filter(
+        Employee.office_id == off.id, RegRequest.status == "pending",
+        RegRequest.adate >= date(y, m, 1),
+        RegRequest.adate <= date(y, m, month_days(y, m))).all()
+    for r in pend:
+        att = Attendance.query.filter_by(employee_id=r.employee_id, adate=r.adate).first()
+        if att and att.code not in ("A", "-"):
+            r.status, r.admin_id = "rejected", current_user().id
+            r.admin_remark = ("Auto-closed: device data now shows %s. Late/present "
+                              "is already counted in payable days." % att.code)
+            r.decided_at = datetime.utcnow()
+            auto += 1
+            audit("reg.auto_closed", f"emp={r.employee.emp_id} {r.adate} "
+                                     f"device={att.code} request#{r.id}")
     up.status = "imported"
     audit("upload.imported", f"upload#{up.id} {up.filename} month={up.month} "
                              f"employees={imported} unknown={unknown} days={written}")
@@ -169,6 +187,9 @@ def confirm(uid):
     flash(f"Import done: {imported} employees, {written} day-records. "
           f"{' (' + str(unknown) + ' unknown device IDs — add them on the Employees page)' if unknown else ''}",
           "success")
+    if auto:
+        flash(f"{auto} pending request(s) auto-closed — device data already shows "
+              f"the correct status.", "info")
     return redirect(url_for(".dashboard"))
 
 

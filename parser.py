@@ -57,7 +57,7 @@ def derive_code(st, in_time, is_holiday, office):
         return "P"
     if st in ("HP", "\u00bdP"):
         return "H"                       # device half-day-present -> half day
-    if st == "WOP":
+    if st == "WOP" or (st.startswith("WO") and st.endswith("P")):
         return "O"                       # worked on weekly-off -> comp-off present
     if st == "A":
         return "HO" if is_holiday else "A"

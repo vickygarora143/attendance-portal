@@ -34,7 +34,14 @@ def dashboard():
     if off is None:
         flash("Create an office first / assign an office to the admin.", "warning")
         return redirect(url_for("super.home"))
+    # Show the current month; if nothing has been uploaded yet (start of a new
+    # month), fall back to the latest month that actually has data.
     month = date.today().strftime("%Y-%m")
+    last_seen = db.session.query(db.func.max(Attendance.adate)) \
+        .join(Employee, Employee.id == Attendance.employee_id) \
+        .filter(Employee.office_id == off.id).scalar()
+    if last_seen and last_seen.strftime("%Y-%m") != month:
+        month = last_seen.strftime("%Y-%m")
     emps = Employee.query.filter_by(office_id=off.id).count()
     pending = RegRequest.query.filter_by(status="pending").join(Employee) \
         .filter(Employee.office_id == off.id).count()

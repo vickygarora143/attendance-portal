@@ -11,7 +11,7 @@
 <div class="card" style="max-width:620px">
   <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="month">Month</label>
-    <input id="month" type="month" name="month" required>
+    <input id="month" type="month" name="month" value="{{ month }}" required>
     <div class="form-actions">
       <button class="btn green">
         <svg aria-hidden="true"><use href="#i-chart"/></svg>Generate &amp; download

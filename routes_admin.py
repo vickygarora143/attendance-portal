@@ -25,6 +25,17 @@ def _my_office():
     return Office.query.order_by(Office.code).first()
 
 
+def _month_to_show(off):
+    """Current month, or the latest month that actually has data (new-month start)."""
+    month = date.today().strftime("%Y-%m")
+    last = db.session.query(db.func.max(Attendance.adate)) \
+        .join(Employee, Employee.id == Attendance.employee_id) \
+        .filter(Employee.office_id == off.id).scalar()
+    if last and last.strftime("%Y-%m") != month:
+        month = last.strftime("%Y-%m")
+    return month
+
+
 # ------------------------------------------------------------------ dashboard
 @bp.route("/admin")
 @login_required
@@ -34,14 +45,7 @@ def dashboard():
     if off is None:
         flash("Create an office first / assign an office to the admin.", "warning")
         return redirect(url_for("super.home"))
-    # Show the current month; if nothing has been uploaded yet (start of a new
-    # month), fall back to the latest month that actually has data.
-    month = date.today().strftime("%Y-%m")
-    last_seen = db.session.query(db.func.max(Attendance.adate)) \
-        .join(Employee, Employee.id == Attendance.employee_id) \
-        .filter(Employee.office_id == off.id).scalar()
-    if last_seen and last_seen.strftime("%Y-%m") != month:
-        month = last_seen.strftime("%Y-%m")
+    month = _month_to_show(off)
     emps = Employee.query.filter_by(office_id=off.id).count()
     pending = RegRequest.query.filter_by(status="pending").join(Employee) \
         .filter(Employee.office_id == off.id).count()
@@ -509,4 +513,4 @@ def report():
         return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument"
                                       ".spreadsheetml.sheet", as_attachment=True,
                          download_name=f"{off.code}_{y}-{m:02d}_Attendance_Report.xlsx")
-    return render_template("report.html", off=off)
+    return render_template("report.html", off=off, month=_month_to_show(off))

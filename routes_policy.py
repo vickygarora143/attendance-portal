@@ -108,6 +108,30 @@ def _pct(part, whole):
     return int(round(part * 100.0 / whole)) if whole else 0
 
 
+def _bulk_status(policy, emps, atts):
+    """Same as status_for but for many employees using one query result."""
+    cyc = cycle_for(policy)
+    maxa = policy.max_attempts or 2
+    by = {}
+    for a in atts:
+        if a.employee_id is None or a.cycle != cyc:
+            continue
+        if not a.submitted_at or a.test_mode:
+            continue
+        by.setdefault(a.employee_id, []).append(a)
+
+    out = {}
+    for e in emps:
+        lst = by.get(e.id, [])
+        passed = [a for a in lst if a.passed and a.version == policy.version]
+        best = max(passed, key=lambda a: a.submitted_at) if passed else None
+        used = len(lst)
+        out[e.id] = {"done": bool(best), "passed": bool(best), "attempts": used,
+                     "left": max(0, maxa - used), "best": best, "cycle": cyc,
+                     "blocked": (not best) and used >= maxa}
+    return out
+
+
 # ------------------------------------------------------------------ agent side
 @bp.route("/policies")
 @login_required
@@ -304,10 +328,9 @@ def admin_policies():
     emps = Employee.query.filter_by(office_id=office_id).order_by(Employee.name).all()
     rows = []
     for p in Policy.query.filter_by(office_id=office_id).order_by(Policy.id).all():
-        done = 0
-        for e in emps:
-            if status_for(p, e)["done"]:
-                done += 1
+        atts = PolicyAttempt.query.filter_by(policy_id=p.id).all()
+        st = _bulk_status(p, emps, atts)
+        done = sum(1 for e in emps if st[e.id]["done"])
         rows.append({"p": p, "done": done, "total": len(emps),
                      "pct": _pct(done, len(emps))})
     return render_template("admin_policies.html", rows=rows, emps=len(emps))
@@ -319,7 +342,9 @@ def admin_policies():
 def admin_compliance(pid):
     p = db.session.get(Policy, pid) or abort(404)
     emps = Employee.query.filter_by(office_id=p.office_id).order_by(Employee.name).all()
-    rows = [{"e": e, "st": status_for(p, e)} for e in emps]
+    atts = PolicyAttempt.query.filter_by(policy_id=p.id).all()
+    st = _bulk_status(p, emps, atts)
+    rows = [{"e": e, "st": st[e.id]} for e in emps]
     pending = [r for r in rows if not r["st"]["done"]]
     return render_template("admin_policy_compliance.html", p=p, rows=rows,
                            pending=len(pending))

@@ -4,7 +4,7 @@
 <div class="page-head">
   <div class="titles">
     <h1>{{ p.title }}</h1>
-    <div class="subtitle">Assessment result</div>
+    <div class="subtitle">Assessment result — score and correct answers are shown below.</div>
   </div>
   <div class="actions">
     {% if is_test %}<span class="tag PENDING">TEST ATTEMPT</span>{% endif %}
@@ -20,33 +20,62 @@
       <span class="tag done">PASSED</span>
     {% else %}
       <span class="tag fail">NOT PASSED</span>
-      <div class="muted" style="margin-top:8px">Pass mark is {{ p.pass_mark }}%. Review the policy and try again.</div>
+      <div class="muted" style="margin-top:8px">
+        Pass mark is {{ p.pass_mark }}%. The correct answers are shown below.
+      </div>
     {% endif %}
     {% if att.timed_out %}
       <div class="muted" style="margin-top:8px">Submitted after the {{ p.time_limit }}-minute limit.</div>
     {% endif %}
     {% if is_test %}
-      <div class="muted" style="margin-top:8px">{{ 'This was a test attempt and is not counted towards compliance.' }}</div>
+      <div class="muted" style="margin-top:8px">Test attempt — not counted towards compliance.</div>
     {% endif %}
   </div>
 </div>
 
+{% if next_p %}
+<div class="nextbar" id="nextbar" data-href="{{ url_for('policy.view', code=next_p.code) }}">
+  <div class="cdwrap">
+    <b>Next:</b> {{ next_p.title }} — starting in <b id="cd">15</b>s
+  </div>
+  <div class="actions">
+    <a class="btn green sm" href="{{ url_for('policy.view', code=next_p.code) }}">Start now</a>
+    <button class="btn ghost sm" type="button" id="hold">Stay on this page</button>
+  </div>
+</div>
+{% else %}
+<div class="nextbar done">
+  <div class="cdwrap"><b>All policies completed.</b> You can continue to the portal.</div>
+  <div class="actions"><a class="btn green sm" href="{{ url_for('auth.home') }}">Go to portal</a></div>
+</div>
+{% endif %}
+
 <div class="card">
   <div class="card-body">
-    <h2>Answer summary</h2>
+    <h2>Answer review</h2>
     <div class="table-wrap">
-      <table>
-        <tr><th>#</th><th>Question</th><th class="num">Result</th></tr>
-        {% for a, q in rows %}
-        <tr>
-          <td class="num">{{ loop.index }}</td>
-          <td>{{ q.text }}</td>
-          <td class="num">
-            {% if a.is_correct %}<span class="tag done">Correct</span>
-            {% else %}<span class="tag fail">Review</span>{% endif %}
-          </td>
-        </tr>
+      <table class="review">
+        <thead>
+          <tr><th>#</th><th>Question</th><th>Your answer</th><th class="hide-md">Correct answer</th><th class="num">Result</th></tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+          <tr class="{{ 'r-ok' if r.ok else 'r-bad' }}">
+            <td class="num">{{ loop.index }}</td>
+            <td>{{ r.q.text }}</td>
+            <td>
+              {% if r.chosen %}{{ r.chosen|join(', ') }}{% else %}<span class="muted">Not answered</span>{% endif %}
+            </td>
+            <td class="hide-md">
+              {% if r.ok %}<span class="muted">—</span>{% else %}{{ r.correct|join(', ') }}{% endif %}
+            </td>
+            <td class="num">
+              {% if r.ok %}<span class="tag done">Correct</span>
+              {% else %}<span class="tag fail">Wrong</span>{% endif %}
+            </td>
+          </tr>
         {% endfor %}
+        </tbody>
       </table>
     </div>
     <div class="form-actions">
@@ -58,8 +87,31 @@
       {% if st.left and not st.done %}
         <a class="btn" href="{{ url_for('policy.exam', code=p.code) }}">Try again ({{ st.left }} left)</a>
       {% endif %}
-      <a class="btn ghost" href="{{ url_for('policy.index') }}">Back to policies</a>
+      <a class="btn ghost" href="{{ url_for('policy.index') }}">All policies</a>
     </div>
   </div>
 </div>
+
+{% if next_p %}
+<script>
+(function () {
+  var bar = document.getElementById('nextbar');
+  if (!bar) return;
+  var el = document.getElementById('cd');
+  var left = 15, stopped = false;
+  var t = setInterval(function () {
+    if (stopped) return;
+    left -= 1;
+    el.textContent = left;
+    if (left <= 0) { clearInterval(t); window.location.href = bar.dataset.href; }
+  }, 1000);
+  document.getElementById('hold').addEventListener('click', function () {
+    stopped = true;
+    clearInterval(t);
+    bar.querySelector('.cdwrap').innerHTML =
+      '<b>Auto-start paused.</b> Use <b>Start now</b> when you are ready.';
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

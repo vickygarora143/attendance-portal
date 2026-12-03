@@ -642,3 +642,9 @@ footer .dotsep { margin: 0 6px; opacity: .5; }
 .score-ring { width: 96px; height: 96px; margin: 4px auto 0; border-radius: 50%; display: grid; place-items: center; font-size: 24px; font-weight: 800; border: 6px solid #e9efff; color: var(--blue-d); }
 .score-ring.ok { border-color: #bfe9d1; color: var(--green-d); background: #f2fbf6; }
 .score-ring.bad { border-color: #f8c9d2; color: var(--red); background: #fff5f7; }
+
+.nextbar { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 13px 16px; margin-bottom: 16px; border-radius: 12px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; font-size: 13px; }
+.nextbar.done { border-color: #bfe9d1; background: var(--t-green); color: var(--t-green-ink); }
+.nextbar .cdwrap b { font-weight: 800; }
+.review td { vertical-align: top; }
+.review tr.r-bad td { background: #fff8f9; }

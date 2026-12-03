@@ -21,7 +21,7 @@ POLICY_ALLOWED = {"policy.index", "policy.view", "policy.exam", "policy.result",
                   "static", "healthz"}
 
 # POLICY_GATE=1 blocks agents on the portal until every due policy is passed.
-POLICY_GATE = os.environ.get("POLICY_GATE", "0").strip().lower() in ("1", "true", "yes", "on")
+POLICY_GATE = os.environ.get("POLICY_GATE", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _bootstrap_super_admin(app):
@@ -232,8 +232,10 @@ def create_app():
         from routes_policy import pending_for
         due = pending_for(u)
         if due:
-            flash("Complete your company policy assessment to continue.", "warning")
-            return redirect(url_for("policy.index"))
+            flash("Complete your company policy assessment to continue. "
+                  "%d module%s pending." % (len(due), "" if len(due) == 1 else "s"),
+                  "warning")
+            return redirect(url_for("policy.view", code=due[0].code))
         session["policy_ok_until"] = now + 600
 
     from routes_auth import bp as auth_bp

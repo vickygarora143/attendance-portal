@@ -290,11 +290,37 @@ def result(code, aid):
         abort(404)
     st = status_for(p, emp) if emp else {
         "attempts": 0, "left": 0, "blocked": False, "done": att.passed}
-    rows = db.session.query(PolicyAnswer, PolicyQuestion) \
-        .join(PolicyQuestion, PolicyQuestion.id == PolicyAnswer.question_id) \
-        .filter(PolicyAnswer.attempt_id == att.id) \
-        .order_by(PolicyQuestion.seq).all()
+    rows = []
+    for a, q in db.session.query(PolicyAnswer, PolicyQuestion) \
+            .join(PolicyQuestion, PolicyQuestion.id == PolicyAnswer.question_id) \
+            .filter(PolicyAnswer.attempt_id == att.id) \
+            .order_by(PolicyQuestion.seq).all():
+        try:
+            opts = json.loads(q.options or "[]")
+        except Exception:
+            opts = []
+        try:
+            chosen = json.loads(a.chosen or "[]")
+        except Exception:
+            chosen = []
+        try:
+            correct = json.loads(q.correct or "[]")
+        except Exception:
+            correct = []
+        rows.append({
+            "q": q, "ok": a.is_correct,
+            "chosen": [opts[i] for i in chosen if 0 <= i < len(opts)],
+            "correct": [opts[i] for i in correct if 0 <= i < len(opts)],
+        })
+
+    next_p = None
+    if emp and not att.test_mode:
+        due = pending_for(u)
+        if due:
+            next_p = due[0]
+
     return render_template("policy_result.html", p=p, att=att, st=st, rows=rows,
+                           next_p=next_p,
                            is_test=bool(att.test_mode or (not emp)))
 
 

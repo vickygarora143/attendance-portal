@@ -5,6 +5,9 @@ import os
 import sys
 import openpyxl
 
+# smoke tests exercise the normal portal flow; the policy gate is tested separately
+os.environ["POLICY_GATE"] = "0"
+
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 from app import app
 

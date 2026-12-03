@@ -7,17 +7,22 @@
     <div class="subtitle">Read each policy and pass the short assessment. Your acknowledgement is recorded.</div>
   </div>
   <div class="actions">
-    <span class="tag {{ 'done' if done == total and total else '' }}">{{ done }} / {{ total }} completed</span>
+    {% if is_admin and not emp %}
+      <span class="tag">Preview mode</span>
+    {% else %}
+      <span class="tag {{ 'done' if done == total and total else '' }}">{{ done }} / {{ total }} completed</span>
+    {% endif %}
   </div>
 </div>
 
 {% if is_admin %}
-<div class="card" style="border-color:#f6e2a8;background:#fffbeb">
+<div class="card" style="border-color:#bfdbfe;background:#eff6ff">
   <div class="card-body" style="display:flex;gap:10px;align-items:flex-start">
     <svg style="width:16px;height:16px;flex:0 0 16px;margin-top:2px" aria-hidden="true"><use href="#i-alert"/></svg>
     <div>
-      <b>Test view.</b> Agents are not blocked yet. Open any policy, take a test attempt and check the flow.
-      Test attempts are marked as <b>TEST</b> and do not count towards compliance.
+      <b>Preview mode.</b> This is what employees see. The policy gate is <b>ON</b> —
+      agents must pass every due module before the portal opens. Your own attempts here
+      are marked <b>TEST</b> and do not count towards compliance.
     </div>
   </div>
 </div>

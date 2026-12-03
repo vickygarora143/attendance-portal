@@ -67,12 +67,14 @@
         </a>
         {{ nl('admin.employees', 'users', 'Employees', 'admin.employee_form,admin.employees_import,admin.attendance_edit') }}
         {{ nl('admin.salary', 'wallet', 'Salary') }}
+        {{ nl('policy.admin_policies', 'shield', 'Policies', 'policy.admin_compliance') }}
         {{ nl('admin.holidays', 'gift', 'Holidays') }}
         {{ nl('admin.report', 'chart', 'Report') }}
       {% endif %}
       {% if u.role == 'agent' %}
         {{ nl('agent.my_attendance', 'cal', 'My Attendance', 'agent.my_day') }}
         {{ nl('agent.my_requests', 'inbox', 'My Requests') }}
+        {{ nl('policy.index', 'shield', 'Policies', 'policy.view,policy.exam,policy.result,policy.certificate') }}
       {% endif %}
     </nav>
 

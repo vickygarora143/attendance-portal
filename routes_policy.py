@@ -1,0 +1,358 @@
+# -*- coding: utf-8 -*-
+"""Policy compliance module — read a policy, take the assessment, get certified.
+
+Agents are routed here on login while any policy is still due (gate is
+controlled by POLICY_GATE in app.py). Admins can preview and take test attempts
+without affecting compliance records.
+"""
+import json
+import random
+from datetime import date, datetime
+
+from flask import (Blueprint, render_template, request, redirect, url_for,
+                   flash, session, abort)
+
+from models import (db, Policy, PolicyQuestion, PolicyAttempt, PolicyAnswer,
+                    Employee)
+from helpers import login_required, role_required, current_user, audit
+
+bp = Blueprint("policy", __name__)
+
+TEST_NOTE = "TEST ATTEMPT — not counted towards compliance."
+
+
+# ------------------------------------------------------------------ helpers
+def cycle_for(policy, d=None):
+    """Which compliance period are we in for this policy?"""
+    d = d or date.today()
+    f = (policy.frequency or "annual").lower()
+    if f == "once":
+        return "once"
+    if f == "semiannual":
+        return "%d-H%d" % (d.year, 1 if d.month <= 6 else 2)
+    if f == "quarterly":
+        return "%d-Q%d" % (d.year, (d.month - 1) // 3 + 1)
+    if f == "monthly":
+        return d.strftime("%Y-%m")
+    return str(d.year)
+
+
+def attempts_used(policy, employee_id, cycle):
+    return PolicyAttempt.query.filter_by(policy_id=policy.id, employee_id=employee_id,
+                                         cycle=cycle) \
+        .filter(PolicyAttempt.submitted_at.isnot(None), PolicyAttempt.test_mode.isnot(True)) \
+        .count()
+
+
+def passed_attempt(policy, employee_id, cycle):
+    return PolicyAttempt.query.filter_by(policy_id=policy.id, employee_id=employee_id,
+                                         cycle=cycle, passed=True, version=policy.version) \
+        .filter(PolicyAttempt.test_mode.isnot(True)) \
+        .order_by(PolicyAttempt.submitted_at.desc()).first()
+
+
+def status_for(policy, emp):
+    """Compliance status for one employee."""
+    if emp is None:
+        return {"done": False, "passed": False, "attempts": 0, "left": 0,
+                "best": None, "cycle": cycle_for(policy), "blocked": False}
+    cyc = cycle_for(policy)
+    p = passed_attempt(policy, emp.id, cyc)
+    used = attempts_used(policy, emp.id, cyc)
+    maxa = policy.max_attempts or 2
+    return {
+        "done": bool(p),
+        "passed": bool(p),
+        "attempts": used,
+        "left": max(0, maxa - used),
+        "best": p,
+        "cycle": cyc,
+        "blocked": (not p) and used >= maxa,
+    }
+
+
+def pending_for(u):
+    """Active policies still due for this user (used by the login gate)."""
+    emp = getattr(u, "employee", None)
+    if not emp or u.role != "agent":
+        return []
+    out = []
+    for p in Policy.query.filter_by(office_id=emp.office_id, active=True).order_by(Policy.id):
+        st = status_for(p, emp)
+        if not st["done"] and not st["blocked"]:
+            out.append(p)
+    return out
+
+
+def _office_policies(office_id):
+    return Policy.query.filter_by(office_id=office_id, active=True).order_by(Policy.id).all()
+
+
+def _decode(policy):
+    return (json.loads(policy.body or "[]"),
+            json.loads(policy.dos or "[]"),
+            json.loads(policy.donts or "[]"))
+
+
+def _code_policy(code):
+    u = current_user()
+    emp = getattr(u, "employee", None)
+    office_id = emp.office_id if emp else u.office_id
+    p = Policy.query.filter_by(office_id=office_id, code=code).first()
+    if not p:
+        abort(404)
+    return p
+
+
+def _pct(part, whole):
+    return int(round(part * 100.0 / whole)) if whole else 0
+
+
+# ------------------------------------------------------------------ agent side
+@bp.route("/policies")
+@login_required
+def index():
+    u = current_user()
+    emp = getattr(u, "employee", None)
+    office_id = emp.office_id if emp else u.office_id
+    if not office_id:
+        flash("No office assigned to your account.", "danger")
+        return redirect(url_for("auth.home"))
+
+    rows = []
+    for p in _office_policies(office_id):
+        st = status_for(p, emp) if emp else {
+            "done": False, "passed": False, "attempts": 0, "left": 0,
+            "best": None, "cycle": cycle_for(p), "blocked": False}
+        rows.append({"p": p, "st": st})
+
+    done = sum(1 for r in rows if r["st"]["done"])
+    return render_template("policies.html", rows=rows, done=done, total=len(rows),
+                           is_admin=u.role in ("admin", "super_admin"), emp=emp)
+
+
+@bp.route("/policies/<code>")
+@login_required
+def view(code):
+    u = current_user()
+    emp = getattr(u, "employee", None)
+    p = _code_policy(code)
+    body, dos, donts = _decode(p)
+    st = status_for(p, emp) if emp else {
+        "done": False, "passed": False, "attempts": 0, "left": 0, "best": None,
+        "cycle": cycle_for(p), "blocked": False}
+    return render_template("policy_view.html", p=p, body=body, dos=dos, donts=donts,
+                           st=st, is_admin=u.role in ("admin", "super_admin"), emp=emp)
+
+
+@bp.route("/policies/<code>/exam", methods=["GET", "POST"])
+@login_required
+def exam(code):
+    u = current_user()
+    emp = getattr(u, "employee", None)
+    p = _code_policy(code)
+    is_admin = u.role in ("admin", "super_admin")
+    if not emp and not is_admin:
+        flash("Your login is not linked to an employee record.", "danger")
+        return redirect(url_for("auth.home"))
+
+    cyc = cycle_for(p)
+    if emp and not is_admin:
+        st = status_for(p, emp)
+        if st["done"]:
+            flash("You have already passed this assessment.", "info")
+            return redirect(url_for(".view", code=code))
+        if st["blocked"]:
+            flash("The maximum number of attempts is reached. Please contact HR.", "danger")
+            return redirect(url_for(".view", code=code))
+
+    if request.method == "POST":
+        return _submit(p, emp, is_admin)
+
+    qs = [q for q in p.questions if q.active]
+    if not qs:
+        flash("This assessment has no questions yet.", "danger")
+        return redirect(url_for(".view", code=code))
+    n = min(p.n_questions or len(qs), len(qs))
+    chosen = random.sample(qs, n)
+
+    served = []
+    for q in chosen:
+        opts = json.loads(q.options or "[]")
+        order = list(range(len(opts)))
+        random.shuffle(order)          # keep the original index as the value
+        served.append({"q": q, "order": order,
+                       "opts": [(i, opts[i]) for i in order]})
+
+    att = PolicyAttempt(policy_id=p.id, employee_id=emp.id if emp else None,
+                        user_id=u.id, version=p.version, cycle=cyc,
+                        total=len(served), test_mode=is_admin and emp is None,
+                        ip=request.headers.get("X-Forwarded-For", request.remote_addr or "")[:64],
+                        user_agent=(request.headers.get("User-Agent") or "")[:220])
+    db.session.add(att)
+    db.session.commit()
+
+    return render_template("policy_exam.html", p=p, served=served, att=att,
+                           is_test=(is_admin and emp is None))
+
+
+def _submit(p, emp, is_admin):
+    u = current_user()
+    att = db.session.get(PolicyAttempt, int(request.form.get("attempt_id") or 0))
+    if not att or att.policy_id != p.id or att.user_id != u.id or att.submitted_at:
+        flash("This attempt is no longer valid. Please start again.", "warning")
+        return redirect(url_for(".view", code=p.code))
+
+    signature = (request.form.get("signature_name") or "").strip()
+    if not signature:
+        flash("Type your full name to sign the acknowledgement.", "danger")
+        return redirect(url_for(".exam", code=p.code))
+
+    if emp and not is_admin:
+        want = " ".join((emp.name or "").split()).lower()
+        got = " ".join(signature.split()).lower()
+        if got != want:
+            flash("The name does not match your employee record. Type your full name exactly "
+                  "as it appears in the portal.", "danger")
+            return redirect(url_for(".exam", code=p.code))
+
+    # score
+    answers = []
+    score = 0
+    qids = [int(v) for v in request.form.getlist("qids")]
+    for qid in qids:
+        q = db.session.get(PolicyQuestion, qid)
+        if not q or q.policy_id != p.id:
+            continue
+        raw = request.form.get("q_%d" % qid)
+        chosen = [int(raw)] if raw not in (None, "") else []
+        correct = json.loads(q.correct or "[]")
+        ok = sorted(chosen) == sorted(correct)
+        score += 1 if ok else 0
+        answers.append(PolicyAnswer(attempt_id=att.id, question_id=qid,
+                                    chosen=json.dumps(chosen), is_correct=ok))
+
+    total = len(qids) or 1
+    pct = _pct(score, total)
+    timed_out = False
+    if att.started_at:
+        mins = (datetime.utcnow() - att.started_at).total_seconds() / 60.0
+        timed_out = mins > (p.time_limit or 15) + 1
+
+    att.score = score
+    att.total = total
+    att.passed = pct >= (p.pass_mark or 80)
+    att.timed_out = timed_out
+    att.signature_name = signature
+    att.submitted_at = datetime.utcnow()
+    db.session.add_all(answers)
+    db.session.commit()
+
+    audit("policy.attempt",
+          "policy=%s v%s score=%d/%d passed=%s test=%s user=%s"
+          % (p.code, p.version, score, total, att.passed, att.test_mode, u.username))
+    db.session.commit()
+    return redirect(url_for(".result", code=p.code, aid=att.id))
+
+
+@bp.route("/policies/<code>/result/<int:aid>")
+@login_required
+def result(code, aid):
+    u = current_user()
+    emp = getattr(u, "employee", None)
+    p = _code_policy(code)
+    att = db.session.get(PolicyAttempt, aid)
+    if not att or att.policy_id != p.id or att.user_id != u.id:
+        abort(404)
+    st = status_for(p, emp) if emp else {
+        "attempts": 0, "left": 0, "blocked": False, "done": att.passed}
+    rows = db.session.query(PolicyAnswer, PolicyQuestion) \
+        .join(PolicyQuestion, PolicyQuestion.id == PolicyAnswer.question_id) \
+        .filter(PolicyAnswer.attempt_id == att.id) \
+        .order_by(PolicyQuestion.seq).all()
+    return render_template("policy_result.html", p=p, att=att, st=st, rows=rows,
+                           is_test=bool(att.test_mode or (not emp)))
+
+
+@bp.route("/policies/<code>/certificate/<int:aid>")
+@login_required
+def certificate(code, aid):
+    u = current_user()
+    p = _code_policy(code)
+    att = db.session.get(PolicyAttempt, aid)
+    if not att or att.policy_id != p.id or att.user_id != u.id:
+        abort(404)
+    if not att.passed or att.test_mode:
+        flash("A certificate is available only after a passed assessment.", "warning")
+        return redirect(url_for(".result", code=code, aid=aid))
+    name = (att.employee.name if att.employee else (att.signature_name or u.username))
+    return render_template("policy_certificate.html", p=p, att=att, name=name,
+                           company="Goodwill Debt Services")
+
+
+# ------------------------------------------------------------------ admin side
+@bp.route("/admin/policies")
+@login_required
+@role_required("admin", "super_admin")
+def admin_policies():
+    u = current_user()
+    office_id = u.office_id or (u.employee.office_id if u.employee else None)
+    if not office_id:
+        flash("No office assigned to your account.", "danger")
+        return redirect(url_for("super.home"))
+
+    emps = Employee.query.filter_by(office_id=office_id).order_by(Employee.name).all()
+    rows = []
+    for p in Policy.query.filter_by(office_id=office_id).order_by(Policy.id).all():
+        done = 0
+        for e in emps:
+            if status_for(p, e)["done"]:
+                done += 1
+        rows.append({"p": p, "done": done, "total": len(emps),
+                     "pct": _pct(done, len(emps))})
+    return render_template("admin_policies.html", rows=rows, emps=len(emps))
+
+
+@bp.route("/admin/policies/<int:pid>/compliance")
+@login_required
+@role_required("admin", "super_admin")
+def admin_compliance(pid):
+    p = db.session.get(Policy, pid) or abort(404)
+    emps = Employee.query.filter_by(office_id=p.office_id).order_by(Employee.name).all()
+    rows = [{"e": e, "st": status_for(p, e)} for e in emps]
+    pending = [r for r in rows if not r["st"]["done"]]
+    return render_template("admin_policy_compliance.html", p=p, rows=rows,
+                           pending=len(pending))
+
+
+@bp.route("/admin/policies/<int:pid>/toggle", methods=["POST"])
+@login_required
+@role_required("admin", "super_admin")
+def admin_toggle(pid):
+    p = db.session.get(Policy, pid) or abort(404)
+    p.active = not p.active
+    db.session.commit()
+    audit("policy.toggle", "policy=%s active=%s" % (p.code, p.active))
+    db.session.commit()
+    flash("%s is now %s." % (p.title, "active" if p.active else "inactive"), "success")
+    return redirect(url_for(".admin_policies"))
+
+
+@bp.route("/admin/policies/<int:pid>/reset/<int:eid>", methods=["POST"])
+@login_required
+@role_required("admin", "super_admin")
+def admin_reset(pid, eid):
+    """Give one employee a fresh set of attempts for the current cycle."""
+    p = db.session.get(Policy, pid) or abort(404)
+    emp = db.session.get(Employee, eid)
+    if not emp or emp.office_id != p.office_id:
+        abort(404)
+    cyc = cycle_for(p)
+    n = PolicyAttempt.query.filter_by(policy_id=p.id, employee_id=emp.id, cycle=cyc) \
+        .delete(synchronize_session=False)
+    db.session.commit()
+    audit("policy.reset", "policy=%s employee=%s attempts_cleared=%d"
+          % (p.code, emp.emp_id, n))
+    db.session.commit()
+    flash("Attempts reset for %s. They can take the assessment again." % emp.name, "success")
+    return redirect(url_for(".admin_compliance", pid=p.id))

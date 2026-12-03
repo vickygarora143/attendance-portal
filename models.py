@@ -145,3 +145,75 @@ class AuditLog(db.Model):
     username = db.Column(db.String(64))
     action = db.Column(db.String(60))
     detail = db.Column(db.Text)
+
+
+# ----------------------------------------------------------------- policy module
+class Policy(db.Model):
+    """A company policy module: read the text, then pass a short assessment."""
+    __tablename__ = "policies"
+    id = db.Column(db.Integer, primary_key=True)
+    office_id = db.Column(db.Integer, db.ForeignKey("offices.id"), nullable=False)
+    code = db.Column(db.String(40), nullable=False)          # posh / data / conduct
+    title = db.Column(db.String(160), nullable=False)
+    category = db.Column(db.String(40))
+    version = db.Column(db.String(10), default="1.0")
+    summary = db.Column(db.Text)
+    body = db.Column(db.Text)          # JSON: [{"h": "...", "p": "..."}]
+    dos = db.Column(db.Text)           # JSON: ["..."]
+    donts = db.Column(db.Text)         # JSON: ["..."]
+    frequency = db.Column(db.String(20), default="annual")   # once/annual/semiannual
+    pass_mark = db.Column(db.Integer, default=80)
+    n_questions = db.Column(db.Integer, default=10)
+    time_limit = db.Column(db.Integer, default=15)           # minutes
+    max_attempts = db.Column(db.Integer, default=2)
+    active = db.Column(db.Boolean, default=True)
+    effective_from = db.Column(db.Date)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    questions = db.relationship("PolicyQuestion", backref="policy",
+                                cascade="all, delete-orphan",
+                                order_by="PolicyQuestion.seq")
+    __table_args__ = (db.UniqueConstraint("office_id", "code", name="uq_office_policy"),)
+
+
+class PolicyQuestion(db.Model):
+    __tablename__ = "policy_questions"
+    id = db.Column(db.Integer, primary_key=True)
+    policy_id = db.Column(db.Integer, db.ForeignKey("policies.id"), nullable=False)
+    seq = db.Column(db.Integer, default=0)
+    text = db.Column(db.Text, nullable=False)
+    options = db.Column(db.Text)       # JSON list of option strings
+    correct = db.Column(db.Text)       # JSON list of correct option indexes
+    explanation = db.Column(db.Text)
+    active = db.Column(db.Boolean, default=True)
+
+
+class PolicyAttempt(db.Model):
+    """One assessment attempt. Agents link to an employee; admin tests link to a user."""
+    __tablename__ = "policy_attempts"
+    id = db.Column(db.Integer, primary_key=True)
+    policy_id = db.Column(db.Integer, db.ForeignKey("policies.id"), nullable=False)
+    employee_id = db.Column(db.Integer, db.ForeignKey("employees.id"))
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    version = db.Column(db.String(10))
+    cycle = db.Column(db.String(12))          # 2026 / 2026-H2 / once
+    score = db.Column(db.Integer, default=0)
+    total = db.Column(db.Integer, default=0)
+    passed = db.Column(db.Boolean, default=False)
+    timed_out = db.Column(db.Boolean, default=False)
+    test_mode = db.Column(db.Boolean, default=False)
+    signature_name = db.Column(db.String(120))
+    ip = db.Column(db.String(64))
+    user_agent = db.Column(db.String(220))
+    started_at = db.Column(db.DateTime, default=datetime.utcnow)
+    submitted_at = db.Column(db.DateTime)
+    policy = db.relationship("Policy")
+    employee = db.relationship("Employee")
+
+
+class PolicyAnswer(db.Model):
+    __tablename__ = "policy_answers"
+    id = db.Column(db.Integer, primary_key=True)
+    attempt_id = db.Column(db.Integer, db.ForeignKey("policy_attempts.id"), nullable=False)
+    question_id = db.Column(db.Integer, db.ForeignKey("policy_questions.id"), nullable=False)
+    chosen = db.Column(db.Text)        # JSON list of chosen option indexes
+    is_correct = db.Column(db.Boolean, default=False)

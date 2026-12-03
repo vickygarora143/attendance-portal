@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ p.title }} · Company policies{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="titles">
+    <h1>{{ p.title }}</h1>
+    <div class="subtitle">{{ p.summary }}</div>
+  </div>
+  <div class="actions">
+    <span class="tag">Version {{ p.version }}</span>
+    <span class="tag">{{ p.frequency|capitalize }}</span>
+    <span class="tag">{{ p.n_questions }} questions · pass {{ p.pass_mark }}%</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% for b in body %}
+      <h2 style="margin:{{ '0 0 6px' if loop.first else '18px 0 6px' }}">{{ b.h }}</h2>
+      <p style="margin:0 0 4px;line-height:1.6">{{ b.p }}</p>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="policy-cols">
+  <div class="card policy-do">
+    <div class="card-body">
+      <h2><svg aria-hidden="true"><use href="#i-check"/></svg> DO</h2>
+      <ul>{% for d in dos %}<li>{{ d }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+  <div class="card policy-dont">
+    <div class="card-body">
+      <h2><svg aria-hidden="true"><use href="#i-x"/></svg> DO NOT</h2>
+      <ul>{% for d in donts %}<li>{{ d }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if st.done %}
+      <div class="policy-status ok">
+        <svg aria-hidden="true"><use href="#i-check"/></svg>
+        <div>
+          <b>Completed.</b> You scored {{ st.best.score }}/{{ st.best.total }}
+          on {{ st.best.submitted_at.strftime('%d %b %Y') }}, version {{ st.best.version }}.
+        </div>
+      </div>
+      <div class="form-actions">
+        <a class="btn ghost" href="{{ url_for('policy.certificate', code=p.code, aid=st.best.id) }}">View certificate</a>
+        {% if is_admin %}
+          <a class="btn" href="{{ url_for('policy.exam', code=p.code) }}">Take a test attempt</a>
+        {% endif %}
+      </div>
+    {% elif st.blocked %}
+      <div class="policy-status bad">
+        <svg aria-hidden="true"><use href="#i-alert"/></svg>
+        <div><b>Attempts exhausted.</b> You have used {{ st.attempts }} attempts for this period.
+             Please contact HR to reset your attempts.</div>
+      </div>
+    {% else %}
+      <div class="policy-status">
+        <svg aria-hidden="true"><use href="#i-file"/></svg>
+        <div>
+          <b>{{ 'Review complete' if st.attempts else 'Assessment pending' }}.</b>
+          {{ p.n_questions }} questions, {{ p.time_limit }} minutes, pass mark {{ p.pass_mark }}%.
+          {% if st.attempts %}Attempts used: {{ st.attempts }}.{% endif %}
+          Last step: type your full name to sign the acknowledgement.
+        </div>
+      </div>
+      <div class="form-actions">
+        <a class="btn green" href="{{ url_for('policy.exam', code=p.code) }}">
+          <svg aria-hidden="true"><use href="#i-check"/></svg>
+          {{ 'Retake assessment' if st.attempts else 'Start assessment' }}
+        </a>
+        <a class="btn ghost" href="{{ url_for('policy.index') }}">Back to policies</a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

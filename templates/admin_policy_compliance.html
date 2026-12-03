@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ p.title }} · Compliance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="titles">
+    <h1>{{ p.title }}</h1>
+    <div class="subtitle">
+      Version {{ p.version }} · {{ p.frequency|capitalize }} cycle · pass {{ p.pass_mark }}% ·
+      {{ pending }} of {{ rows|length }} employees pending
+    </div>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('policy.admin_policies') }}">Back</a>
+    <a class="btn ghost" href="{{ url_for('policy.view', code=p.code) }}">Preview</a>
+  </div>
+</div>
+
+<div class="table-wrap card flush">
+  <table>
+    <thead>
+      <tr>
+        <th>Emp ID</th><th>Name</th><th class="hide-md">Designation</th>
+        <th>Status</th><th class="num">Score</th><th class="num">Attempts</th>
+        <th class="hide-md">Completed</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+      {% set e = r.e %}{% set st = r.st %}
+      <tr>
+        <td class="nowrap mono">{{ e.emp_id }}</td>
+        <td>{{ e.name }}</td>
+        <td class="hide-md">{{ e.designation or '—' }}</td>
+        <td class="nowrap">
+          {% if st.done %}<span class="tag done">Passed</span>
+          {% elif st.blocked %}<span class="tag fail">Attempts used</span>
+          {% elif st.attempts %}<span class="tag PENDING">Failed · {{ st.left }} left</span>
+          {% else %}<span class="tag">Pending</span>{% endif %}
+        </td>
+        <td class="num">{{ (st.best.score ~ '/' ~ st.best.total) if st.best else '—' }}</td>
+        <td class="num">{{ st.attempts }}</td>
+        <td class="hide-md nowrap">{{ st.best.submitted_at.strftime('%d %b %Y') if st.best else '—' }}</td>
+        <td class="nowrap">
+          {% if st.attempts %}
+          <form method="post" action="{{ url_for('policy.admin_reset', pid=p.id, eid=e.id) }}"
+                onsubmit="return confirm('Reset attempts for {{ e.name }}?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm ghost" type="submit">Reset</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

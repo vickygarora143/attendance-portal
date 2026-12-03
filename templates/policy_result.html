@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Result · {{ p.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="titles">
+    <h1>{{ p.title }}</h1>
+    <div class="subtitle">Assessment result</div>
+  </div>
+  <div class="actions">
+    {% if is_test %}<span class="tag PENDING">TEST ATTEMPT</span>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body" style="text-align:center">
+    {% set pct = (att.score * 100 // att.total) if att.total else 0 %}
+    <div class="score-ring {{ 'ok' if att.passed else 'bad' }}">{{ pct }}%</div>
+    <h2 style="margin:10px 0 4px">{{ att.score }} / {{ att.total }} correct</h2>
+    {% if att.passed %}
+      <span class="tag done">PASSED</span>
+    {% else %}
+      <span class="tag fail">NOT PASSED</span>
+      <div class="muted" style="margin-top:8px">Pass mark is {{ p.pass_mark }}%. Review the policy and try again.</div>
+    {% endif %}
+    {% if att.timed_out %}
+      <div class="muted" style="margin-top:8px">Submitted after the {{ p.time_limit }}-minute limit.</div>
+    {% endif %}
+    {% if is_test %}
+      <div class="muted" style="margin-top:8px">{{ 'This was a test attempt and is not counted towards compliance.' }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <h2>Answer summary</h2>
+    <div class="table-wrap">
+      <table>
+        <tr><th>#</th><th>Question</th><th class="num">Result</th></tr>
+        {% for a, q in rows %}
+        <tr>
+          <td class="num">{{ loop.index }}</td>
+          <td>{{ q.text }}</td>
+          <td class="num">
+            {% if a.is_correct %}<span class="tag done">Correct</span>
+            {% else %}<span class="tag fail">Review</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    <div class="form-actions">
+      {% if att.passed and not is_test %}
+        <a class="btn green" href="{{ url_for('policy.certificate', code=p.code, aid=att.id) }}">
+          <svg aria-hidden="true"><use href="#i-file"/></svg>View certificate
+        </a>
+      {% endif %}
+      {% if st.left and not st.done %}
+        <a class="btn" href="{{ url_for('policy.exam', code=p.code) }}">Try again ({{ st.left }} left)</a>
+      {% endif %}
+      <a class="btn ghost" href="{{ url_for('policy.index') }}">Back to policies</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -15,6 +15,14 @@ SESSION_IDLE_MINUTES = 30
 # endpoints reachable while a user is forced to change their password
 PW_CHANGE_ALLOWED = {"auth.change_password", "auth.logout", "static"}
 
+# endpoints reachable while a policy assessment is still due
+POLICY_ALLOWED = {"policy.index", "policy.view", "policy.exam", "policy.result",
+                  "policy.certificate", "auth.logout", "auth.change_password",
+                  "static", "healthz"}
+
+# POLICY_GATE=1 blocks agents on the portal until every due policy is passed.
+POLICY_GATE = os.environ.get("POLICY_GATE", "0").strip().lower() in ("1", "true", "yes", "on")
+
 
 def _bootstrap_super_admin(app):
     """Cloud first run: empty DB needs one super admin to log in and set up offices."""
@@ -201,14 +209,43 @@ def create_app():
             g.pend = q.count()
         g.u = u
 
+    @app.before_request
+    def policy_gate():
+        """Agents must complete a due policy assessment before using the portal.
+
+        Off by default (POLICY_GATE=1 to enable). The result is cached in the
+        session for 10 minutes so the free-tier database is not hit on every
+        request.
+        """
+        if not POLICY_GATE:
+            return
+        if request.path.startswith("/static"):
+            return
+        u = current_user()
+        if not u or u.role != "agent":
+            return
+        if request.endpoint in POLICY_ALLOWED:
+            return
+        now = datetime.utcnow().timestamp()
+        if session.get("policy_ok_until", 0) > now:
+            return
+        from routes_policy import pending_for
+        due = pending_for(u)
+        if due:
+            flash("Complete your company policy assessment to continue.", "warning")
+            return redirect(url_for("policy.index"))
+        session["policy_ok_until"] = now + 600
+
     from routes_auth import bp as auth_bp
     from routes_agent import bp as agent_bp
     from routes_admin import bp as admin_bp
     from routes_super import bp as super_bp
+    from routes_policy import bp as policy_bp
     app.register_blueprint(auth_bp)
     app.register_blueprint(agent_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(super_bp)
+    app.register_blueprint(policy_bp)
 
     @app.route("/")
     def index():

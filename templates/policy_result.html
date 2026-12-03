@@ -45,8 +45,13 @@
 </div>
 {% else %}
 <div class="nextbar done">
+  {% if is_test %}
+  <div class="cdwrap"><b>Test complete.</b> This attempt is not counted towards compliance.</div>
+  <div class="actions"><a class="btn green sm" href="{{ url_for('policy.admin_policies') }}">Back to policies</a></div>
+  {% else %}
   <div class="cdwrap"><b>All policies completed.</b> You can continue to the portal.</div>
   <div class="actions"><a class="btn green sm" href="{{ url_for('auth.home') }}">Go to portal</a></div>
+  {% endif %}
 </div>
 {% endif %}
 

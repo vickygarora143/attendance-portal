@@ -72,15 +72,32 @@ def status_for(policy, emp):
 
 
 def pending_for(u):
-    """Active policies still due for this user (used by the login gate)."""
+    """Active policies still due for this user (used by the login gate).
+
+    Two queries in total so the free-tier database stays fast.
+    """
     emp = getattr(u, "employee", None)
     if not emp or u.role != "agent":
         return []
+    policies = Policy.query.filter_by(office_id=emp.office_id, active=True) \
+        .order_by(Policy.id).all()
+    if not policies:
+        return []
+    atts = PolicyAttempt.query.filter(
+        PolicyAttempt.policy_id.in_([p.id for p in policies]),
+        PolicyAttempt.employee_id == emp.id,
+        PolicyAttempt.submitted_at.isnot(None)).all()
+
     out = []
-    for p in Policy.query.filter_by(office_id=emp.office_id, active=True).order_by(Policy.id):
-        st = status_for(p, emp)
-        if not st["done"] and not st["blocked"]:
-            out.append(p)
+    for p in policies:
+        cyc = cycle_for(p)
+        lst = [a for a in atts
+               if a.policy_id == p.id and a.cycle == cyc and not a.test_mode]
+        if any(a.passed and a.version == p.version for a in lst):
+            continue
+        if len(lst) >= (p.max_attempts or 2):
+            continue                       # exhausted -> flagged for HR, not a lockout
+        out.append(p)
     return out
 
 

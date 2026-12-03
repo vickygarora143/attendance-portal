@@ -213,9 +213,9 @@ def create_app():
     def policy_gate():
         """Agents must complete a due policy assessment before using the portal.
 
-        Off by default (POLICY_GATE=1 to enable). The result is cached in the
-        session for 10 minutes so the free-tier database is not hit on every
-        request.
+        Enabled by default; set POLICY_GATE=0 to switch it off. The result is
+        cached in the session for 10 minutes so the free-tier database is not
+        hit on every request.
         """
         if not POLICY_GATE:
             return

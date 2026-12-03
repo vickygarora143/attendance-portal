@@ -153,6 +153,23 @@ python backup_db.py
 ```
 Agar backup ban gaya to connection sahi hai.
 
+## Policy compliance (company policies + assessment)
+
+7 modules live: POSH & Workplace Respect, Data Leakage & Confidentiality, Code of
+Conduct & Team Unity, Collection Ethics & Customer Handling, Dress Code & Grooming,
+Resignation/Notice Period, and PIP.
+
+- **Agent** → Policies → read → short MCQ assessment → type full name to sign →
+  certificate. Pass mark 80% (Collection Ethics 100%), 2 attempts per cycle.
+- **Admin** → Policies shows completion % per module; **Employees** opens the
+  per-employee list with Reset (HR unlock).
+- Cycle: annual by default; Data and Collection Ethics are **6-monthly**.
+- Content lives in `policy_content.py`. Bump a policy `version` and re-run
+  `_seed_policies.py` to publish a new revision.
+- **Login gate is OFF by default.** Set `POLICY_GATE=1` on Render to block agents
+  until every due policy is passed. Exhausted attempts do not lock the portal —
+  they are flagged for HR instead.
+
 ## Daily workflow
 
 1. **Admin** → Upload → month select + device `.xls` file → preview check → Confirm Import

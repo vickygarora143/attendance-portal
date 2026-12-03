@@ -48,7 +48,9 @@
         <td class="hide-md nowrap">{{ p.category or '—' }}</td>
         <td class="hide-md nowrap">{{ p.frequency|capitalize }}</td>
         <td class="nowrap">
-          {% if st.done %}
+          {% if is_admin and not emp %}
+            <span class="tag">Preview</span>
+          {% elif st.done %}
             <span class="tag done">Passed {{ st.best.score }}/{{ st.best.total }}</span>
           {% elif st.blocked %}
             <span class="tag fail">Contact HR</span>

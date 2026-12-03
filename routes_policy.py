@@ -348,6 +348,11 @@ def admin_reset(pid, eid):
     if not emp or emp.office_id != p.office_id:
         abort(404)
     cyc = cycle_for(p)
+    ids = [a.id for a in PolicyAttempt.query.filter_by(
+        policy_id=p.id, employee_id=emp.id, cycle=cyc).all()]
+    if ids:
+        PolicyAnswer.query.filter(PolicyAnswer.attempt_id.in_(ids)) \
+            .delete(synchronize_session=False)
     n = PolicyAttempt.query.filter_by(policy_id=p.id, employee_id=emp.id, cycle=cyc) \
         .delete(synchronize_session=False)
     db.session.commit()

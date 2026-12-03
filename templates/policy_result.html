@@ -50,9 +50,9 @@
       </table>
     </div>
     <div class="form-actions">
-      {% if att.passed and not is_test %}
+      {% if att.passed %}
         <a class="btn green" href="{{ url_for('policy.certificate', code=p.code, aid=att.id) }}">
-          <svg aria-hidden="true"><use href="#i-file"/></svg>View certificate
+          <svg aria-hidden="true"><use href="#i-file"/></svg>{{ 'View specimen certificate' if is_test else 'View certificate' }}
         </a>
       {% endif %}
       {% if st.left and not st.done %}

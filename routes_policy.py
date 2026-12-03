@@ -306,12 +306,13 @@ def certificate(code, aid):
     att = db.session.get(PolicyAttempt, aid)
     if not att or att.policy_id != p.id or att.user_id != u.id:
         abort(404)
-    if not att.passed or att.test_mode:
+    if not att.passed:
         flash("A certificate is available only after a passed assessment.", "warning")
         return redirect(url_for(".result", code=code, aid=aid))
     name = (att.employee.name if att.employee else (att.signature_name or u.username))
     return render_template("policy_certificate.html", p=p, att=att, name=name,
-                           company="Goodwill Debt Services")
+                           company="Goodwill Debt Services",
+                           specimen=bool(att.test_mode))
 
 
 # ------------------------------------------------------------------ admin side

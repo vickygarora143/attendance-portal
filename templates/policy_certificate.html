@@ -30,6 +30,9 @@
   .bar { margin-top: 10px; padding: 10px 14px; background: #f5f8fd; border: 1px solid #e2e9f4;
          border-radius: 10px; font-size: 11.5px; color: #5b6880; }
   .print { max-width: 820px; margin: 0 auto 14px; display: flex; justify-content: flex-end; }
+  .specimen { max-width: 820px; margin: 0 auto 14px; padding: 9px 14px; border-radius: 9px;
+              background: #fff7e0; border: 1px solid #f6e2a8; color: #94620a;
+              font-size: 12px; font-weight: 800; letter-spacing: .6px; text-align: center; }
   .print button { padding: 9px 16px; border-radius: 9px; border: 0; background: #2f6bff; color: #fff;
                   font-weight: 700; font-size: 13px; cursor: pointer; }
   @media print {
@@ -41,6 +44,10 @@
 </head>
 <body>
 <div class="print"><button onclick="window.print()">Print / Save as PDF</button></div>
+
+{% if specimen %}
+<div class="specimen">SPECIMEN — test attempt, not a valid certificate</div>
+{% endif %}
 
 <div class="sheet">
   <div class="top">

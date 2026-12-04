@@ -15,9 +15,18 @@
   </div>
 </div>
 
-<form method="post" action="{{ url_for('policy.exam', code=p.code) }}" id="examform">
+{% if error %}
+<div class="policy-status bad" id="formerror" style="margin-bottom:14px">
+  <svg aria-hidden="true"><use href="#i-alert"/></svg>
+  <div><b>Not submitted.</b> {{ error }} Your answers are still here — nothing was lost.</div>
+</div>
+{% endif %}
+
+<form method="post" action="{{ url_for('policy.exam', code=p.code) }}" id="examform"
+      {% if expect_name %}data-expect="{{ expect_name }}"{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="attempt_id" value="{{ att.id }}">
+  <input type="hidden" name="orders" value="{{ orders }}">
   {% for s in served %}<input type="hidden" name="qids" value="{{ s.q.id }}">{% endfor %}
 
   {% for s in served %}
@@ -27,7 +36,8 @@
       <div class="qopts">
         {% for idx, label in s.opts %}
         <label class="qopt">
-          <input type="radio" name="q_{{ s.q.id }}" value="{{ idx }}" required>
+          <input type="radio" name="q_{{ s.q.id }}" value="{{ idx }}" required
+                 {% if picked and picked.get(s.q.id) is not none and picked.get(s.q.id)|int == idx %}checked{% endif %}>
           <span>{{ label }}</span>
         </label>
         {% endfor %}
@@ -44,11 +54,19 @@
         I understand that a violation may lead to disciplinary action.
       </p>
       <label for="signature_name">Type your full name to sign</label>
+      {% if expect_name %}
+        <div class="hint" style="margin:0 0 6px">
+          Type exactly: <b>{{ expect_name }}</b> — spelling must match your employee record.
+        </div>
+      {% endif %}
       <input id="signature_name" name="signature_name" autocomplete="name" required
-             placeholder="{{ emp.name if emp else 'Full name' }}">
-      <div class="hint">Your name, the date and time, and your IP address are recorded with this acknowledgement.</div>
+             value="{{ signature or '' }}"
+             placeholder="{{ expect_name or 'Full name' }}">
+      <div class="hint" id="signhint">
+        Your name, the date and time, and your IP address are recorded with this acknowledgement.
+      </div>
       <div class="form-actions">
-        <button class="btn green" type="submit">
+        <button class="btn green" type="submit" id="subm">
           <svg aria-hidden="true"><use href="#i-check"/></svg>Submit assessment
         </button>
         <a class="btn ghost" href="{{ url_for('policy.view', code=p.code) }}">Cancel</a>
@@ -56,4 +74,38 @@
     </div>
   </div>
 </form>
+
+{% if expect_name %}
+<script>
+(function () {
+  var form = document.getElementById('examform');
+  var inp = document.getElementById('signature_name');
+  var hint = document.getElementById('signhint');
+  var expect = form.dataset.expect || '';
+  function norm(s) { return (s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function check() {
+    var ok = norm(inp.value) === norm(expect);
+    if (!inp.value.trim()) {
+      hint.className = 'hint';
+      hint.innerHTML = 'Your name, the date and time, and your IP address are recorded with this acknowledgement.';
+    } else if (ok) {
+      hint.className = 'hint ok';
+      hint.innerHTML = 'Name matches. You can submit.';
+    } else {
+      hint.className = 'hint bad';
+      hint.innerHTML = 'The name does not match. Type exactly: <b>' + expect + '</b>';
+    }
+    return ok;
+  }
+  inp.addEventListener('input', check);
+  form.addEventListener('submit', function (e) {
+    if (!check()) {
+      e.preventDefault();
+      inp.focus();
+      inp.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

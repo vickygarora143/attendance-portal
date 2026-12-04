@@ -250,46 +250,114 @@ def exam(code):
     db.session.commit()
 
     return render_template("policy_exam.html", p=p, served=served, att=att,
-                           is_test=(is_admin and emp is None))
+                           is_test=(is_admin and emp is None),
+                           orders=_orders_str(served), picked=None, signature="",
+                           error=None,
+                           expect_name=(emp.name if (emp and not is_admin) else None))
+
+
+def _norm_name(s):
+    return " ".join((s or "").split()).lower()
+
+
+def _orders_str(served):
+    """Remember the option order so a validation retry shows the same page."""
+    return ";".join("%d:%s" % (s["q"].id, ",".join(str(i) for i in s["order"]))
+                    for s in served)
+
+
+def _orders_dict(raw):
+    out = {}
+    for part in (raw or "").split(";"):
+        if ":" not in part:
+            continue
+        k, v = part.split(":", 1)
+        try:
+            out[k.strip()] = [int(x) for x in v.split(",") if x.strip() != ""]
+        except ValueError:
+            pass
+    return out
+
+
+def _served_from_qids(p, qids, orders):
+    served = []
+    for qid in qids:
+        q = db.session.get(PolicyQuestion, qid)
+        if not q or q.policy_id != p.id or not q.active:
+            continue
+        opts = json.loads(q.options or "[]")
+        n = len(opts)
+        order = list(range(n))
+        cand = orders.get(str(qid))
+        if cand and len(cand) == n and sorted(cand) == list(range(n)):
+            order = cand
+        served.append({"q": q, "order": order,
+                       "opts": [(i, opts[i]) for i in order]})
+    return served
 
 
 def _submit(p, emp, is_admin):
     u = current_user()
-    att = db.session.get(PolicyAttempt, int(request.form.get("attempt_id") or 0))
+    try:
+        aid = int(request.form.get("attempt_id") or 0)
+    except ValueError:
+        aid = 0
+    att = db.session.get(PolicyAttempt, aid)
     if not att or att.policy_id != p.id or att.user_id != u.id or att.submitted_at:
         flash("This attempt is no longer valid. Please start again.", "warning")
         return redirect(url_for(".view", code=p.code))
 
-    signature = (request.form.get("signature_name") or "").strip()
-    if not signature:
-        flash("Type your full name to sign the acknowledgement.", "danger")
-        return redirect(url_for(".exam", code=p.code))
+    qids = []
+    for v in request.form.getlist("qids"):
+        try:
+            qids.append(int(v))
+        except ValueError:
+            pass
 
-    if emp and not is_admin:
-        want = " ".join((emp.name or "").split()).lower()
-        got = " ".join(signature.split()).lower()
-        if got != want:
-            flash("The name does not match your employee record. Type your full name exactly "
-                  "as it appears in the portal.", "danger")
-            return redirect(url_for(".exam", code=p.code))
+    served = _served_from_qids(p, qids, _orders_dict(request.form.get("orders")))
+    if not served:
+        flash("This attempt is no longer valid. Please start again.", "warning")
+        return redirect(url_for(".view", code=p.code))
+
+    picked = {s["q"].id: (request.form.get("q_%d" % s["q"].id) or "") for s in served}
+    signature = (request.form.get("signature_name") or "").strip()
+    expect = emp.name if (emp and not is_admin) else None
+
+    def again(message):
+        """Show the same paper again with the answers kept."""
+        audit("policy.signature_rejected",
+              "policy=%s user=%s typed=%r" % (p.code, u.username, signature[:40]))
+        db.session.commit()
+        return render_template("policy_exam.html", p=p, served=served, att=att,
+                               is_test=(is_admin and emp is None),
+                               orders=_orders_str(served), picked=picked,
+                               signature=signature, error=message,
+                               expect_name=expect), 200
+
+    blank = [s for s in served if not picked.get(s["q"].id)]
+    if blank:
+        return again("Answer every question before submitting. "
+                     "%d question%s still blank." % (len(blank), "" if len(blank) == 1 else "s"))
+    if not signature:
+        return again("Type your full name in the declaration box to sign.")
+    if expect and _norm_name(signature) != _norm_name(expect):
+        return again("The name you typed does not match the employee record. "
+                     "Type your full name exactly as shown: %s." % expect)
 
     # score
     answers = []
     score = 0
-    qids = [int(v) for v in request.form.getlist("qids")]
-    for qid in qids:
-        q = db.session.get(PolicyQuestion, qid)
-        if not q or q.policy_id != p.id:
-            continue
-        raw = request.form.get("q_%d" % qid)
+    for s in served:
+        q = s["q"]
+        raw = picked.get(q.id)
         chosen = [int(raw)] if raw not in (None, "") else []
         correct = json.loads(q.correct or "[]")
         ok = sorted(chosen) == sorted(correct)
         score += 1 if ok else 0
-        answers.append(PolicyAnswer(attempt_id=att.id, question_id=qid,
+        answers.append(PolicyAnswer(attempt_id=att.id, question_id=q.id,
                                     chosen=json.dumps(chosen), is_correct=ok))
 
-    total = len(qids) or 1
+    total = len(served)
     pct = _pct(score, total)
     timed_out = False
     if att.started_at:

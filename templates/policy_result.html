@@ -67,13 +67,15 @@
         {% for r in rows %}
           <tr class="{{ 'r-ok' if r.ok else 'r-bad' }}">
             <td class="num">{{ loop.index }}</td>
-            <td>{{ r.q.text }}</td>
+            <td>{{ r.q.text }}
+              {% if r.q.explanation %}
+                <div class="tiny" style="margin-top:4px;color:#5b6880">{{ r.q.explanation }}</div>
+              {% endif %}
+            </td>
             <td>
               {% if r.chosen %}{{ r.chosen|join(', ') }}{% else %}<span class="muted">Not answered</span>{% endif %}
             </td>
-            <td class="hide-md">
-              {% if r.ok %}<span class="muted">—</span>{% else %}{{ r.correct|join(', ') }}{% endif %}
-            </td>
+            <td class="hide-md">{{ r.correct|join(', ') }}</td>
             <td class="num">
               {% if r.ok %}<span class="tag done">Correct</span>
               {% else %}<span class="tag fail">Wrong</span>{% endif %}

@@ -7,7 +7,7 @@ without affecting compliance records.
 """
 import json
 import random
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import (Blueprint, render_template, request, redirect, url_for,
                    flash, session, abort)
@@ -216,6 +216,22 @@ def exam(code):
         return redirect(url_for(".view", code=code))
     n = min(p.n_questions or len(qs), len(qs))
     chosen = random.sample(qs, n)
+
+    # drop abandoned attempts (opened but never submitted) older than 2 hours
+    cutoff = datetime.utcnow() - timedelta(hours=2)
+    stale = PolicyAttempt.query.filter(
+        PolicyAttempt.policy_id == p.id,
+        PolicyAttempt.employee_id == (emp.id if emp else None),
+        PolicyAttempt.user_id == u.id,
+        PolicyAttempt.submitted_at.is_(None),
+        PolicyAttempt.started_at < cutoff).all()
+    if stale:
+        PolicyAnswer.query.filter(
+            PolicyAnswer.attempt_id.in_([a.id for a in stale])) \
+            .delete(synchronize_session=False)
+        for a in stale:
+            db.session.delete(a)
+        db.session.commit()
 
     served = []
     for q in chosen:

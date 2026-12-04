@@ -166,9 +166,10 @@ Resignation/Notice Period, and PIP.
 - Cycle: annual by default; Data and Collection Ethics are **6-monthly**.
 - Content lives in `policy_content.py`. Bump a policy `version` and re-run
   `_seed_policies.py` to publish a new revision.
-- **Login gate is OFF by default.** Set `POLICY_GATE=1` on Render to block agents
-  until every due policy is passed. Exhausted attempts do not lock the portal —
-  they are flagged for HR instead.
+- **Login gate is ON by default.** Agents must pass every due policy before the
+  portal opens; each result page shows the score and the correct answers, then
+  auto-starts the next module. Set `POLICY_GATE=0` on Render to switch it off.
+  Exhausted attempts do not lock the portal — they are flagged for HR instead.
 
 ## Daily workflow
 

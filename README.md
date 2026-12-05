@@ -157,10 +157,11 @@ Agar backup ban gaya to connection sahi hai.
 
 7 modules live: POSH & Workplace Respect, Data Leakage & Confidentiality, Code of
 Conduct & Team Unity, Collection Ethics & Customer Handling, Dress Code & Grooming,
-Resignation/Notice Period, and PIP.
+Resignation/Notice Period, and PIP. Each assessment has **5 short questions** in
+simple English, focused on the most important points.
 
-- **Agent** → Policies → read → short MCQ assessment → type full name to sign →
-  certificate. Pass mark 80% (Collection Ethics 100%), 2 attempts per cycle.
+- **Agent** → Policies → read → 5 MCQs → type full name to sign → certificate.
+  Pass mark 80% (4 of 5), 2 attempts per cycle.
 - **Admin** → Policies shows completion % per module; **Employees** opens the
   per-employee list with Reset (HR unlock).
 - Cycle: annual by default; Data and Collection Ethics are **6-monthly**.

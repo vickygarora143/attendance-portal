@@ -40,7 +40,7 @@
           <div class="tiny">v{{ p.version }} · pass {{ p.pass_mark }}% · {{ p.category or '—' }}</div>
         </td>
         <td class="hide-md nowrap">{{ p.frequency|capitalize }}</td>
-        <td class="num">{{ p.questions|length }}</td>
+        <td class="num">{{ p.questions|selectattr('active')|list|length }}</td>
         <td class="num">{{ r.done }} / {{ r.total }}</td>
         <td class="num"><b>{{ r.pct }}%</b></td>
         <td class="nowrap">

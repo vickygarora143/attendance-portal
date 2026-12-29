@@ -57,6 +57,7 @@
         {{ nl('super.home', 'building', 'Offices') }}
         {{ nl('super.users', 'user', 'Users') }}
         {{ nl('super.audit_log', 'shield', 'Audit') }}
+        {{ nl('admin.salary', 'wallet', 'Salary') }}
       {% endif %}
       {% if u.role in ('admin', 'super_admin') %}
         {{ nl('admin.dashboard', 'home', 'Dashboard') }}
@@ -66,7 +67,6 @@
           {% if g.pend %}<span class="badge">{{ g.pend }}</span>{% endif %}
         </a>
         {{ nl('admin.employees', 'users', 'Employees', 'admin.employee_form,admin.employees_import,admin.attendance_edit') }}
-        {{ nl('admin.salary', 'wallet', 'Salary') }}
         {{ nl('policy.admin_policies', 'shield', 'Policies', 'policy.admin_compliance') }}
         {{ nl('admin.holidays', 'gift', 'Holidays') }}
         {{ nl('admin.report', 'chart', 'Report') }}

@@ -21,7 +21,7 @@
       <li>Sheet must be named <b>Sheet1</b> — header on row 1, data from row 2.</li>
       <li>Existing employees (same Emp ID) are <b>updated</b>, never duplicated.</li>
       <li>A portal login is created for every employee: username = <b>Emp ID</b>, password = <b>welcome123</b>.</li>
-      <li>Re-upload every month to refresh salary values.</li>
+      <li>Re-upload every month to refresh employee data. Salary columns are applied only when a Super Admin runs the import.</li>
     </ol>
 
     <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

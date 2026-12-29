@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 from models import (db, Office, Employee, User, Holiday, Upload, DevicePunch,
                     Attendance, RegRequest)
 from helpers import (login_required, role_required, current_user, audit,
-                     month_days, safe_date)
+                     month_days, safe_date, is_super_admin)
 from parser import parse_bio, derive_code
 from report_builder import build_report
 
@@ -295,8 +295,9 @@ def employee_form(eid=None):
         vals = {k: request.form.get(k, "").strip() for k in
                 ("emp_id", "name", "designation", "zone", "product", "mobile", "status")}
         doj = request.form.get("doj") or None
-        gross = request.form.get("gross") or None
-        # salary fields (admin-only)
+        # salary fields are Super Admin only; office admins never see or change them
+        can_salary = is_super_admin()
+        gross = request.form.get("gross") or None if can_salary else None
         sal_fields = ("payable_days", "payable_salary", "incentive", "cash_prize",
                       "tl_incentive", "arrear", "deduction", "final_payable")
         if not vals["emp_id"] or not vals["name"]:
@@ -313,13 +314,14 @@ def employee_form(eid=None):
             if k != "emp_id" or not emp.id or v:
                 setattr(emp, k, v)
         emp.doj = datetime.strptime(doj, "%Y-%m-%d").date() if doj else None
-        emp.gross = float(gross) if gross else None
-        for k in sal_fields:
-            v = request.form.get(k, "").strip()
+        if can_salary:
             try:
-                setattr(emp, k, float(v) if v else 0)
+                emp.gross = float(gross) if gross else None
+                for k in sal_fields:
+                    v = request.form.get(k, "").strip()
+                    setattr(emp, k, float(v) if v else 0)
             except ValueError:
-                flash(f"Salary field '{k}' must be a number.", "danger")
+                flash("Salary fields must be numbers.", "danger")
                 return redirect(request.url)
         emp.device_enrolled = request.form.get("device_enrolled") == "on"
         audit("employee.saved", f"{emp.emp_id} {emp.name}")
@@ -386,15 +388,16 @@ def employees_import():
         emp.product = str(ms.cell(r, 11).value or "").strip()
         emp.mobile = str(ms.cell(r, 6).value or "").strip()
         emp.doj = doj
-        emp.gross = ms.cell(r, 14).value
-        emp.payable_salary = ms.cell(r, 15).value
-        emp.payable_days = ms.cell(r, 22).value
-        emp.incentive = ms.cell(r, 16).value or 0
-        emp.cash_prize = ms.cell(r, 17).value or 0
-        emp.tl_incentive = ms.cell(r, 18).value or 0
-        emp.arrear = ms.cell(r, 19).value or 0
-        emp.deduction = ms.cell(r, 20).value or 0
-        emp.final_payable = ms.cell(r, 21).value
+        if is_super_admin():                 # salary columns are Super Admin only
+            emp.gross = ms.cell(r, 14).value
+            emp.payable_salary = ms.cell(r, 15).value
+            emp.payable_days = ms.cell(r, 22).value
+            emp.incentive = ms.cell(r, 16).value or 0
+            emp.cash_prize = ms.cell(r, 17).value or 0
+            emp.tl_incentive = ms.cell(r, 18).value or 0
+            emp.arrear = ms.cell(r, 19).value or 0
+            emp.deduction = ms.cell(r, 20).value or 0
+            emp.final_payable = ms.cell(r, 21).value
         if not User.query.filter_by(username=eid).first():
             db.session.add(User(username=eid, role="agent", office_id=off.id,
                                 employee_id=emp.id,
@@ -411,10 +414,10 @@ def employees_import():
     return render_template("employees_import.html", done=msg)
 
 
-# ------------------------------------------------------------------ salary (admin only)
+# ------------------------------------------------------------------ salary (Super Admin only)
 @bp.route("/admin/salary")
 @login_required
-@role_required("admin", "super_admin")
+@role_required("super_admin")
 def salary():
     off = _my_office()
     emps = Employee.query.filter_by(office_id=off.id).order_by(Employee.name).all()
@@ -507,7 +510,7 @@ def report():
         except Exception:
             flash("Select the month.", "danger")
             return redirect(url_for(".report"))
-        buf = build_report(off, y, m)
+        buf = build_report(off, y, m, include_salary=is_super_admin())
         audit("report.generated", f"office={off.code} {y}-{m:02d}")
         db.session.commit()
         return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument"

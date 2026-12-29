@@ -49,7 +49,9 @@ def _title(ws, row, text, span):
     c.alignment = Alignment(horizontal="left", vertical="center")
 
 
-def build_report(office, y, m):
+def build_report(office, y, m, include_salary=True):
+    """Build the monthly workbook. include_salary=False strips salary-derived columns
+    from 3_DISCREPANCY (used for office admins; salary is Super Admin only)."""
     nd = calendar.monthrange(y, m)[1]
     first = date(y, m, 1)
     emps = Employee.query.filter_by(office_id=office.id).order_by(Employee.name).all()
@@ -224,7 +226,8 @@ def build_report(office, y, m):
                 ws.cell(rr, c).border = BORDER
 
     from report_sheets import add_sheets3to6
-    add_sheets3to6(wb, s3, s4, s5, s6, office, y, m, emps, atts, punch, raw_code, notes_for, last)
+    add_sheets3to6(wb, s3, s4, s5, s6, office, y, m, emps, atts, punch, raw_code,
+                   notes_for, last, include_salary=include_salary)
 
     buf = io.BytesIO()
     wb.save(buf)

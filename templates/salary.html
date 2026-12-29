@@ -3,8 +3,8 @@
 {% block content %}
 <div class="page-head">
   <div class="titles">
-    <h1>Salary details <span class="tag done">Admin only</span></h1>
-    <div class="subtitle">{{ off.name }} · imported from the monthly salary sheet. Agents can never see this page.</div>
+    <h1>Salary details <span class="tag done">Super Admin only</span></h1>
+    <div class="subtitle">{{ off.name }} · imported from the monthly salary sheet. Office admins and agents can never see this page.</div>
   </div>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('admin.employees') }}">Edit in Employees</a>

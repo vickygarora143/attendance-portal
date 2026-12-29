@@ -23,18 +23,21 @@ def _drow(ws, row, vals, fonts=None):
 
 
 def add_sheets3to6(wb, s3, s4, s5, s6, office, y, m, emps, atts, punch, raw_code,
-                   notes_for, last):
+                   notes_for, last, include_salary=True):
     nd = calendar.monthrange(y, m)[1]
     first = date(y, m, 1)
 
     # ---------------------------------------------------- 3_DISCREPANCY
     _title(s3, 1, f"{office.name.upper()} – {calendar.month_name[m]} {y} – "
-                  "DISCREPANCY (device vs final differences)", 12)
-    _hdr_row(s3, 2, ["Sr", "Emp ID", "Name", "Designation", "Zone", "Category",
-                     "Diff days", "Dates (raw→final)", "Gross ₹", "Day value ₹",
-                     "₹ at risk", "Action"])
+                  "DISCREPANCY (device vs final differences)", 12 if include_salary else 9)
+    heads = ["Sr", "Emp ID", "Name", "Designation", "Zone", "Category",
+             "Diff days", "Dates (raw→final)"]
+    if include_salary:
+        heads += ["Gross ₹", "Day value ₹", "₹ at risk"]
+    heads.append("Action")
+    _hdr_row(s3, 2, heads)
     s3.column_dimensions["H"].width = 40
-    s3.column_dimensions["L"].width = 34
+    s3.column_dimensions["L" if include_salary else "I"].width = 34
     r = 3
     for e in emps:
         diffs = []
@@ -51,9 +54,12 @@ def add_sheets3to6(wb, s3, s4, s5, s6, office, y, m, emps, atts, punch, raw_code
             act = "Verify with HR: holiday/comp-off alignment or approved regularization"
         elif cat == "NOT ON DEVICE":
             act = "Enrol thumb on device"
-        _drow(s3, r, [r - 2, e.emp_id, e.name, e.designation or "", e.zone or "", cat,
-                      len(diffs), ", ".join(x[1] for x in diffs), e.gross or 0,
-                      round(dv, 2), round(len(diffs) * dv, 2), act])
+        vals = [r - 2, e.emp_id, e.name, e.designation or "", e.zone or "", cat,
+                len(diffs), ", ".join(x[1] for x in diffs)]
+        if include_salary:
+            vals += [e.gross or 0, round(dv, 2), round(len(diffs) * dv, 2)]
+        vals.append(act)
+        _drow(s3, r, vals)
         r += 1
 
     # ---------------------------------------------------- 4_DAYWISE

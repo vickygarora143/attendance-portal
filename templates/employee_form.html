@@ -4,7 +4,7 @@
 <div class="page-head">
   <div class="titles">
     <h1>{{ 'Edit' if emp else 'Add' }} employee</h1>
-    <div class="subtitle">Salary fields are visible to admins only — agents never see them.</div>
+    <div class="subtitle">Salary fields are visible to Super Admin only — office admins and agents never see them.</div>
   </div>
   <div class="actions">
     <a class="btn ghost" href="{{ url_for('admin.employees') }}">Back to list</a>
@@ -50,7 +50,8 @@
       </div>
     </div>
 
-    <div class="fieldset-title">Salary (admin only)</div>
+    {% if u.role == 'super_admin' %}
+    <div class="fieldset-title">Salary (Super Admin only)</div>
     <div class="form-grid">
       <div>
         <label for="gross">Gross salary</label>
@@ -89,6 +90,7 @@
         <input id="final_payable" type="number" step="0.01" name="final_payable" value="{{ emp.final_payable if emp }}">
       </div>
     </div>
+    {% endif %}
 
     <div class="fieldset-title">Device</div>
     <label class="check">

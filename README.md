@@ -24,6 +24,8 @@ python app.py           # http://localhost:5000
 
 ⚠️ Production passwords rotate ho chuke hain. Naye deploy pe `ADMIN_PASSWORD` env se set karein, ya first login ke baad 🔑 Password page se badlein.
 
+**Salary access:** Salary sirf **Super Admin** (`admin`) ko dikhti hai — Salary page, employee form/import ke salary fields, Employees list ka Gross column, aur report ke salary columns. `mohali_admin` (Admin – Mohali) aur agents ko salary kahin nahi dikhti aur wo salary edit bhi nahi kar sakte.
+
 ## Security & backups
 
 - **Login rate limit:** ek username+IP ke liye 15 min me 5 galat try → 6th attempt 429 (block).

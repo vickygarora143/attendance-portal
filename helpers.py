@@ -21,6 +21,12 @@ def current_user():
     return db.session.get(User, uid) if uid else None
 
 
+def is_super_admin():
+    """Salary data is restricted to the super_admin role (not office admins/agents)."""
+    u = current_user()
+    return bool(u and u.role == "super_admin")
+
+
 def login_required(f):
     @wraps(f)
     def wrapper(*a, **k):

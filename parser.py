@@ -6,13 +6,43 @@ import xlrd
 from helpers import mmin
 
 
-def parse_bio(path_or_fileobj):
+def _has_blocks(sh):
+    return any(str(sh.cell_value(r, 0)).strip() == "Emp. Code:"
+               for r in range(min(sh.nrows, 40)))
+
+
+def _sheet_company(sh):
+    """Company label from the block-export header (e.g. 'Company:' ... 'MOHALI')."""
+    for r in range(min(6, sh.nrows)):
+        vals = [str(sh.cell_value(r, c)).strip() for c in range(min(12, sh.ncols))]
+        for i, v in enumerate(vals):
+            if v.lower().rstrip(":") == "company":
+                for x in vals[i + 1:]:
+                    if x:
+                        return x
+    return ""
+
+
+def _pick_sheet(wb, office_code):
+    """A device export can hold several companies (e.g. Sheet1=Default, Sheet2=MOHALI).
+    Pick the sheet labelled with this office instead of blindly reading sheet 0."""
+    sheets = [wb.sheet_by_index(i) for i in range(wb.nsheets)]
+    if office_code:
+        want = str(office_code).strip().upper()
+        matches = [s for s in sheets
+                   if _has_blocks(s) and _sheet_company(s).upper() == want]
+        if len(matches) == 1:
+            return matches[0]
+    return sheets[0]
+
+
+def parse_bio(path_or_fileobj, office_code=None):
     """Parse a biometric export (.xls, block format).
 
     Returns: dict emp_code -> {"name": str, "days": {day:int -> (status, in, out, tot)}}
     """
     wb = xlrd.open_workbook(filename=None, file_contents=path_or_fileobj.read())
-    sh = wb.sheet_by_index(0)
+    sh = _pick_sheet(wb, office_code)
 
     # day number -> column index (from header row 6)
     day_cols = {}

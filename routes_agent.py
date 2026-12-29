@@ -61,7 +61,8 @@ def my_attendance():
     atts = {a.adate.day: a for a in Attendance.query.filter_by(employee_id=emp.id)
             .filter(Attendance.adate >= date(y, m, 1), Attendance.adate <= date(y, m, nd))}
     punches = {p.pdate.day: p for p in DevicePunch.query.filter_by(employee_id=emp.id)
-               .filter(DevicePunch.pdate >= date(y, m, 1), DevicePunch.pdate <= date(y, m, nd))}
+               .filter(DevicePunch.pdate >= date(y, m, 1), DevicePunch.pdate <= date(y, m, nd))
+               .order_by(DevicePunch.id)}
     days = []
     WDL = ["M", "T", "W", "T", "F", "S", "S"]
     for d in range(1, nd + 1):
@@ -115,7 +116,8 @@ def my_day(y, m, d):
     except ValueError:
         adate = date.today()
     a = Attendance.query.filter_by(employee_id=emp.id, adate=adate).first() if emp else None
-    p = DevicePunch.query.filter_by(employee_id=emp.id, pdate=adate).first() if emp else None
+    p = DevicePunch.query.filter_by(employee_id=emp.id, pdate=adate) \
+        .order_by(DevicePunch.id.desc()).first() if emp else None
     pending = RegRequest.query.filter_by(employee_id=emp.id, adate=adate, status="pending").first() if emp else None
     return render_template("my_day.html", emp=emp, a=a, p=p, adate=adate, pending=pending,
                            rtypes=RTYPES)

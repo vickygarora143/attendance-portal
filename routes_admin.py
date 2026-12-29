@@ -86,13 +86,13 @@ def upload():
             flash("Month must be in the format 2026-10.", "danger")
             return redirect(url_for(".upload"))
         try:
-            rows = parse_bio(f)
+            rows = parse_bio(f, office_code=off.code)
         except Exception as e:
             current_app.logger.exception(e)
             flash("Could not parse the file — is it a biometric .xls export?", "danger")
             return redirect(url_for(".upload"))
         if not rows:
-            flash("No employee block found in the file.", "danger")
+            flash("No employee block found in the file for this office.", "danger")
             return redirect(url_for(".upload"))
         payload = {"month": month,
                    "rows": {code: {"name": v["name"],
@@ -147,54 +147,85 @@ def confirm(uid):
     if not up or up.office_id != off.id:
         flash("Upload not found.", "danger")
         return redirect(url_for(".upload"))
-    payload = json.loads(up.payload)
-    y, m = map(int, up.month.split("-"))
-    hols = {h.hdate for h in Holiday.query.filter_by(office_id=off.id)}
-    imported = unknown = written = 0
-    for code, data in payload["rows"].items():
-        emp = Employee.query.filter_by(office_id=off.id, emp_id=code).first()
-        if not emp:
-            unknown += 1
-            continue
-        imported += 1
-        for dstr, rec in data["days"].items():
-            d = safe_date(y, m, dstr)
-            if d is None:
-                continue
-            st, iv, ov, tv = rec
-            db.session.add(DevicePunch(upload_id=up.id, employee_id=emp.id, pdate=d,
-                                       status=st, in_time=iv, out_time=ov, total_hrs=tv))
-            att = Attendance.query.filter_by(employee_id=emp.id, adate=d).first()
-            code_new = derive_code(st, iv, d in hols, off)
-            if att is None:
-                db.session.add(Attendance(employee_id=emp.id, adate=d, code=code_new,
-                                          in_time=iv, out_time=ov, total_hrs=tv, source="device"))
-            elif not att.adjusted:
-                att.code, att.in_time, att.out_time, att.total_hrs = code_new, iv, ov, tv
-                att.source = "device"
-            written += 1
-    # Auto-close pending requests whose day the device data has already fixed.
-    # A late (L) day needs no regularization: the late is already counted in the
-    # payable-days logic (waiver + 1/6 deduction).
-    auto = 0
-    pend = RegRequest.query.join(Employee).filter(
-        Employee.office_id == off.id, RegRequest.status == "pending",
-        RegRequest.adate >= date(y, m, 1),
-        RegRequest.adate <= date(y, m, month_days(y, m))).all()
-    for r in pend:
-        att = Attendance.query.filter_by(employee_id=r.employee_id, adate=r.adate).first()
-        if att and att.code not in ("A", "-"):
-            r.status, r.admin_id = "rejected", current_user().id
-            r.admin_remark = ("Auto-closed: device data now shows %s. Late/present "
-                              "is already counted in payable days." % att.code)
-            r.decided_at = datetime.utcnow()
-            auto += 1
-            audit("reg.auto_closed", f"emp={r.employee.emp_id} {r.adate} "
-                                     f"device={att.code} request#{r.id}")
-    up.status = "imported"
-    audit("upload.imported", f"upload#{up.id} {up.filename} month={up.month} "
-                             f"employees={imported} unknown={unknown} days={written}")
-    db.session.commit()
+    if up.status == "imported":
+        flash("This upload is already imported — nothing was changed.", "info")
+        return redirect(url_for(".dashboard"))
+    if up.status != "preview":
+        flash("This upload was discarded — upload the file again.", "warning")
+        return redirect(url_for(".upload"))
+    try:
+        payload = json.loads(up.payload or "{}")
+        y, m = map(int, up.month.split("-"))
+        d1, d2 = date(y, m, 1), date(y, m, month_days(y, m))
+        hols = {h.hdate for h in Holiday.query.filter_by(office_id=off.id)}
+        # Batched queries: the old per-employee/per-day lookups ran ~2,600 round trips
+        # on a full month and exceeded the server timeout.
+        emps = {e.emp_id: e for e in
+                Employee.query.filter_by(office_id=off.id).all()}
+        rows = payload.get("rows", {})
+        matched = [code for code in rows if code in emps]
+        imported, unknown = len(matched), len(rows) - len(matched)
+        emp_ids = [emps[c].id for c in matched]
+        att_key = {}
+        if emp_ids:
+            for a in Attendance.query.filter(
+                    Attendance.employee_id.in_(emp_ids),
+                    Attendance.adate >= d1, Attendance.adate <= d2):
+                att_key[(a.employee_id, a.adate)] = a
+        punches, new_atts, written = [], [], 0
+        for code in matched:
+            emp = emps[code]
+            for dstr, rec in rows[code].get("days", {}).items():
+                d = safe_date(y, m, dstr)
+                if d is None:
+                    continue
+                st, iv, ov, tv = rec
+                punches.append(dict(upload_id=up.id, employee_id=emp.id, pdate=d,
+                                    status=st, in_time=iv, out_time=ov, total_hrs=tv))
+                code_new = derive_code(st, iv, d in hols, off)
+                key = (emp.id, d)
+                att = att_key.get(key)
+                if att is None:
+                    att = Attendance(employee_id=emp.id, adate=d, code=code_new,
+                                     in_time=iv, out_time=ov, total_hrs=tv,
+                                     source="device")
+                    att_key[key] = att
+                    new_atts.append(att)
+                elif not att.adjusted:
+                    att.code, att.in_time, att.out_time, att.total_hrs = code_new, iv, ov, tv
+                    att.source = "device"
+                written += 1
+        if punches:
+            db.session.bulk_insert_mappings(DevicePunch, punches)
+        if new_atts:
+            db.session.add_all(new_atts)
+        # Auto-close pending requests whose day the device data has already fixed.
+        # A late (L) day needs no regularization: the late is already counted in the
+        # payable-days logic (waiver + 1/6 deduction).
+        auto = 0
+        pend = RegRequest.query.options(joinedload(RegRequest.employee)).filter(
+            RegRequest.status == "pending",
+            RegRequest.adate >= d1, RegRequest.adate <= d2).join(Employee).filter(
+            Employee.office_id == off.id).all()
+        for r in pend:
+            att = att_key.get((r.employee_id, r.adate))
+            if att is not None and att.code not in ("A", "-"):
+                r.status, r.admin_id = "rejected", current_user().id
+                r.admin_remark = ("Auto-closed: device data now shows %s. Late/present "
+                                  "is already counted in payable days." % att.code)
+                r.decided_at = datetime.utcnow()
+                auto += 1
+                audit("reg.auto_closed", f"emp={r.employee.emp_id} {r.adate} "
+                                         f"device={att.code} request#{r.id}")
+        up.status = "imported"
+        audit("upload.imported", f"upload#{up.id} {up.filename} month={up.month} "
+                                 f"employees={imported} unknown={unknown} days={written}")
+        db.session.commit()
+    except Exception as e:                       # noqa: BLE001
+        db.session.rollback()
+        current_app.logger.exception(e)
+        flash("Import failed and nothing was saved. Please try again.", "danger")
+        return redirect(url_for(".preview", uid=uid))
     flash(f"Import done: {imported} employees, {written} day-records. "
           f"{' (' + str(unknown) + ' unknown device IDs — add them on the Employees page)' if unknown else ''}",
           "success")
@@ -235,7 +266,8 @@ def requests():
     punches, atts = {}, {}
     if keys:
         for p in DevicePunch.query.filter(
-                tuple_(DevicePunch.employee_id, DevicePunch.pdate).in_(keys)):
+                tuple_(DevicePunch.employee_id, DevicePunch.pdate).in_(keys)) \
+                .order_by(DevicePunch.id):
             punches[(p.employee_id, p.pdate)] = p
         for a in Attendance.query.filter(
                 tuple_(Attendance.employee_id, Attendance.adate).in_(keys)):

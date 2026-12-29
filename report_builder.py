@@ -64,7 +64,9 @@ def build_report(office, y, m, include_salary=True):
                                      Attendance.adate >= first, Attendance.adate <= date(y, m, nd)):
         atts.setdefault(a.employee_id, {})[a.adate.day] = a
     for p in DevicePunch.query.filter(DevicePunch.employee_id.in_(emp_ids or [0]),
-                                      DevicePunch.pdate >= first, DevicePunch.pdate <= date(y, m, nd)):
+                                      DevicePunch.pdate >= first, DevicePunch.pdate <= date(y, m, nd)) \
+            .order_by(DevicePunch.id):
+        # latest punch (highest id) wins when a file was re-imported for the same date
         punch.setdefault(p.employee_id, {})[p.pdate.day] = p
 
     def raw_code(eid, d):

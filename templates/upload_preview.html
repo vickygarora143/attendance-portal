@@ -68,6 +68,7 @@
 </div>
 
 <div class="card">
+  {% if up.status == 'preview' %}
   <form method="post" action="{{ url_for('admin.confirm', uid=up.id) }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn green">
       <svg aria-hidden="true"><use href="#i-check"/></svg>Confirm import
@@ -83,5 +84,11 @@
     (first IN after {{ '%02d:%02d'|format(off.late_after//60, off.late_after%60) }} = L, WOP = O,
     device A on a holiday = HO). Days already adjusted manually are never overwritten.
   </p>
+  {% else %}
+  <p class="muted" style="margin:0">
+    This upload is <b>{{ up.status }}</b> — no actions available.
+    <a class="btn-link" href="{{ url_for('admin.upload') }}">Back to upload</a>
+  </p>
+  {% endif %}
 </div>
 {% endblock %}
